@@ -4,6 +4,7 @@ import * as S from './sync.js';
 import { createJournal, mergeJournal3, validJournal } from './journal.js';
 import { createGoals, mergeGoals3, validGoals } from './goals.js';
 import { createFitness, mergeFitness3, validFitness } from './fitness.js';
+import { createMukhpath, mergeMukh3, validMukh } from './mukhpath.js';
 
 const SLOT_PX = 28, KEY = 'dailyos', HOLD = 250;
 const $ = (s) => document.querySelector(s);
@@ -30,7 +31,7 @@ function h(tag, props = {}, ...kids) {
 
 // ---- State ----
 const fresh = () => ({ v: 2, cats: L.DEFAULT_CATS.map((c) => ({ ...c })), blocks: [], timer: null, lastCat: 'work', lot: [], gapSkip: [] });
-let state = load(), saveWarned = false, journal = null, goals = null, fitness = null;
+let state = load(), saveWarned = false, journal = null, goals = null, fitness = null, mukh = null;
 function load() {
   let raw;
   try { raw = localStorage.getItem(KEY); } catch { return fresh(); }
@@ -118,6 +119,7 @@ function render() {
   else if (mode === 'dash') renderDash();
   else if (mode === 'goals') { if (goals) goals.render(); }
   else if (mode === 'fitness') { if (fitness) fitness.render(); }
+  else if (mode === 'mukh') { if (mukh) mukh.render(); }
   else if (journal) journal.render();
   tick();
 }
@@ -1129,8 +1131,8 @@ const store = {
   set: (k, v, keep = true) => { try { (keep ? localStorage : sessionStorage).setItem(k, v); } catch {} },
   del: (k) => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch {} },
 };
-let syncCfg = null, syncer = null, jsync = null, gsync = null, fsync = null, sealedKey = null, sync = { s: 'off', msg: '' };
-const JBASE = KEY + '.journal.base', GBASE = KEY + '.goals.base', FBASE = KEY + '.fitness.base';
+let syncCfg = null, syncer = null, jsync = null, gsync = null, fsync = null, msync = null, sealedKey = null, sync = { s: 'off', msg: '' };
+const JBASE = KEY + '.journal.base', GBASE = KEY + '.goals.base', FBASE = KEY + '.fitness.base', MBASE = KEY + '.mukhpath.base';
 try { syncCfg = JSON.parse(store.get(SYNC)); } catch {}
 const ua = navigator.userAgent, device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : 'browser';
 const apiBase = () => store.get(KEY + '.syncApi') || S.GH; // test hook
@@ -1152,7 +1154,7 @@ function startSync(cfg, keep = true) {
     getState: () => state,
     applyState: (next) => { state = { ...fresh(), ...next }; persist(); render(); },
     // Don't swap data under an open editor or a drag; sheets that don't edit data are safe.
-    isBusy: () => dragging() || journal.busy() || goals.busy() || !!(overlay && !['menu', 'month', 'sealed', 'copy', 'setup', 'unlock', 'jitem', 'jio', 'gsheet', 'gstrip', 'fsheet'].includes(overlay.kind)),
+    isBusy: () => dragging() || journal.busy() || goals.busy() || !!(overlay && !['menu', 'month', 'sealed', 'copy', 'setup', 'unlock', 'jitem', 'jio', 'gsheet', 'gstrip', 'fsheet', 'mio'].includes(overlay.kind)),
     onStatus: setSync,
     loadBase: () => { try { const b = JSON.parse(localStorage.getItem(BASE)); return b && b.repo === cfg.repo ? b : null; } catch { return null; } },
     saveBase: (b) => { try { localStorage.setItem(BASE, JSON.stringify({ ...b, repo: cfg.repo })); } catch {} },
@@ -1191,22 +1193,36 @@ function startSync(cfg, keep = true) {
     saveBase: (b) => { try { localStorage.setItem(FBASE, JSON.stringify({ ...b, repo: cfg.repo })); } catch {} },
     merge: mergeFitness3, valid: validFitness, label: 'Fitness',
   }, device);
+  // Mukhpath booklet + progress, as mukhpath.json.
+  if (msync) msync.stop();
+  msync = S.fileSync(cfg, 'mukhpath.json', {
+    getState: () => mukh.data,
+    applyState: (next) => { mukh.replace(next); if (mode === 'mukh') mukh.render(); },
+    isBusy: () => mukh.busy() || !!(overlay && overlay.kind === 'mio'),
+    onStatus: (s, msg) => { if (s !== 'ok') setSync(s, msg); },
+    loadBase: () => { try { const b = JSON.parse(localStorage.getItem(MBASE)); return b && b.repo === cfg.repo ? b : null; } catch { return null; } },
+    saveBase: (b) => { try { localStorage.setItem(MBASE, JSON.stringify({ ...b, repo: cfg.repo })); } catch {} },
+    merge: mergeMukh3, valid: validMukh, label: 'Mukhpath',
+  }, device);
   setSync('syncing');
   syncer.run();
   jsync.run();
   gsync.run();
   fsync.run();
+  msync.run();
   if (mode === 'journal') journal.render();
   if (mode === 'goals') goals.render();
   if (mode === 'fitness') fitness.render();
+  if (mode === 'mukh') mukh.render();
 }
 function syncOff() {
   if (syncer) syncer.stop();
   if (jsync) jsync.stop();
   if (gsync) gsync.stop();
   if (fsync) fsync.stop();
-  syncer = null; jsync = null; gsync = null; fsync = null; syncCfg = null;
-  store.del(SYNC); store.del(BASE); store.del(JBASE); store.del(GBASE); store.del(FBASE);
+  if (msync) msync.stop();
+  syncer = null; jsync = null; gsync = null; fsync = null; msync = null; syncCfg = null;
+  store.del(SYNC); store.del(BASE); store.del(JBASE); store.del(GBASE); store.del(FBASE); store.del(MBASE);
   if (mode === 'journal') journal.render();
   if (mode === 'goals') goals.render();
   if (mode === 'fitness') fitness.render();
@@ -1369,7 +1385,7 @@ async function initSync() {
   renderSyncDot();
   if (!syncCfg && sealedKey && !store.get(SKIP) && !overlay) openUnlock();
 }
-const syncAll = () => { if (syncer) syncer.run(); if (jsync) jsync.run(); if (gsync) gsync.run(); if (fsync) fsync.run(); };
+const syncAll = () => { if (syncer) syncer.run(); if (jsync) jsync.run(); if (gsync) gsync.run(); if (fsync) fsync.run(); if (msync) msync.run(); };
 setInterval(() => { if (!document.hidden) syncAll(); }, 20000);
 addEventListener('online', syncAll);
 // The widget's "Parking lot" button opens …/#lot
@@ -1405,6 +1421,9 @@ fitness = createFitness({ h, toast, showOverlay, closeOverlay, addToLot, fmtH, g
   onClose: (fn) => { if (overlay) overlay.onClose = fn; },
   openLot: () => { setMode('plan'); setLot(true); },
   onChange: () => { if (fsync) fsync.touch(); } });
+
+// ---- Mukhpath tab (syncs as mukhpath.json when sync is on) ----
+mukh = createMukhpath({ h, toast, showOverlay, closeOverlay, syncOn: () => !!syncCfg, onChange: () => { if (msync) msync.touch(); } });
 
 // ---- Wiring ----
 const goto = (key) => { view = key; monthCur = monthOf(key); closeOverlay(); render(); if (mode === 'plan') scrollToDefault(); };

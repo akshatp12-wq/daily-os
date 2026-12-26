@@ -473,7 +473,7 @@ const seed = (data, extra = '') => `(() => { if (!sessionStorage.getItem('seeded
     const { c, p, errs } = await open(1180, 820);
     const jt = () => p.evaluate(() => JSON.parse(localStorage.getItem('dailyos.journal')));
     await p.click('#bar .tab[data-mode="journal"]');
-    ok('journal: third tab opens beside Planner and Dashboard', (await p.$$eval('#bar .tab', (els) => els.map((e) => e.textContent))).join('|') === 'Planner|Dashboard|Journal|Goals|Fitness');
+    ok('journal: third tab opens beside Planner and Dashboard', (await p.$$eval('#bar .tab', (els) => els.map((e) => e.textContent))).join('|') === 'Planner|Dashboard|Journal|Goals|Fitness|Mukhpath');
     ok('journal: replaces the right side, rail stays', (await box(p, '#journal')).vis && !(await box(p, '#planner')).vis && !(await box(p, '#dash')).vis && (await box(p, '#rail')).vis);
     ok('journal: planner-only buttons hidden', !(await box(p, '#lotBtn')).vis && !(await box(p, '#gapChip')).vis && (await box(p, '#bar')).h === 44);
     ok('journal: capture bar sits at the top', (await box(p, '#jIn')).y < 80 && (await box(p, '.jsave')).h >= 44);
@@ -712,6 +712,80 @@ const seed = (data, extra = '') => `(() => { if (!sessionStorage.getItem('seeded
     await c.close();
   }
 
+  // ======================= Mukhpath =======================
+  const MBOOK = { title: 'Test booklet', sections: [{ id: 'qa', name: 'Q&A' }, { id: 'vach', name: 'Vachanamrut' }, { id: 'sd', name: 'Satsang Diksha' }],
+    items: [
+      ...Array.from({ length: 12 }, (_, i) => ({ id: `qa${i + 1}`, sec: 'qa', n: i + 1, q: `What is question ${i + 1}?`, ref: '', en: `English answer ${i + 1} with several words here`, tr: `Translit answer ${i + 1} words here`, gu: `ગુજરાતી જવાબ ${i + 1}` })),
+      { id: 'vach1', sec: 'vach', n: 1, q: 'Which Vachanamrut?', ref: 'Gadhada III - 10', en: 'From the Vedas the principle', tr: 'Ved Purāṇ Itihās ne Smrutio', gu: 'વેદ, પુરાણ' },
+      { id: 'sd1', sec: 'sd', n: 1, q: 'Parabrahma’s Swarup', ref: 'Shlok 96', en: 'Meaning in English', tr: 'Meaning in translit', gu: 'અર્થ', trVerse: 'Swāminārāyaṇah ।\nParamātmā ॥', guVerse: 'સ્વામિનારાયણઃ ।\nપરમાત્મા ॥' },
+    ] };
+  const MFILE = path.join(SHOTS, 'mukhpath-booklet-test.json');
+  fs.writeFileSync(MFILE, JSON.stringify(MBOOK));
+  {
+    const { c, p, errs } = await open(1180, 820);
+    const md = () => p.evaluate(() => JSON.parse(localStorage.getItem('dailyos.mukhpath')));
+    await p.click('#bar .tab[data-mode="mukh"]');
+    ok('mukhpath: fifth tab, asks for the booklet once', (await box(p, '#mukh')).vis && !(await box(p, '#planner')).vis && /Bring in your booklet/.test(await p.$eval('#mukh', (e) => e.textContent)) && !(await box(p, '#gapChip')).vis);
+    await p.click('#mukh button:text-is("Import booklet")');
+    await p.setInputFiles('.pop input[type=file]', MFILE);
+    await p.waitForFunction(() => !!document.querySelector('#mukh .mkhead'));
+    ok('mukhpath: import saves the booklet on the device', (await md()).book.items.length === 14 && /0 of 14 learned/.test(await p.$eval('#mukh .mkhead', (e) => e.textContent)), await p.$eval('#mukh .mkhead', (e) => e.textContent) + ' ' + JSON.stringify((await md()).book ? 'book' : 'nobook'));
+    ok('mukhpath: practice offers due + 10 new', /10 to practise/.test(await p.$eval('#mukh .mstart', (e) => e.textContent)));
+    await p.screenshot({ path: path.join(SHOTS, '31-mukhpath-start.png') });
+    await p.click('#mukh .mgo');
+    ok('mukhpath: prompt first, answer hidden', (await p.$eval('#mukh .mq', (e) => e.textContent)) === 'What is question 1?' && !(await p.$('#mukh .mans')));
+    await p.click('#mukh button:text-is("Hint")');
+    ok('mukhpath: hint shows the opening words', /Translit answer 1 words …/.test(await p.$eval('#mukh .mhint', (e) => e.textContent)));
+    await p.click('#mukh button:text-is("Show answer")');
+    ok('mukhpath: answer in the chosen language (translit by default)', /Translit answer 1 words here/.test(await p.$eval('#mukh .mans', (e) => e.textContent)));
+    await p.screenshot({ path: path.join(SHOTS, '32-mukhpath-answer.png') });
+    await p.click('#mukh button:text-is("Got it")');
+    const g1 = (await md()).prog.qa1;
+    ok('mukhpath: “Got it” spaces it out', g1.box === 1 && g1.due === '2026-10-27' && (await p.$eval('#mukh .mq', (e) => e.textContent)) === 'What is question 2?');
+    await p.click('#mukh button:text-is("Show answer")');
+    await p.click('#mukh button:text-is("Again")');
+    ok('mukhpath: “Again” keeps it for today, comes back this session', (await md()).prog.qa2.due === '2026-10-26' && (await md()).prog.qa2.box === 0);
+    await p.click('#mukh .mend');
+    // language + section
+    await p.click('#mukh .mlang button[data-v="gu"]');
+    await p.click('#mukh .msecs .chip[data-sec="sd"]');
+    await p.click('#mukh .mgo');
+    ok('mukhpath: section filter', (await p.$eval('#mukh .mq', (e) => e.textContent)) === 'Parabrahma’s Swarup');
+    await p.click('#mukh button:text-is("Hint")');
+    ok('mukhpath: hint shows the reference first', (await p.$eval('#mukh .mref', (e) => e.textContent)) === 'Shlok 96');
+    await p.click('#mukh button:text-is("Show answer")');
+    ok('mukhpath: shlok shows the verse, then the meaning, in Gujarati', (await p.$eval('#mukh .mverse', (e) => e.textContent)) === 'સ્વામિનારાયણઃ ।\nપરમાત્મા ॥' && /અર્થ/.test(await p.$eval('#mukh .mans', (e) => e.textContent)));
+    await p.click('#mukh button:text-is("Got it")');
+    ok('mukhpath: done screen', /Done for now/.test(await p.$eval('#mukh .mstart', (e) => e.textContent)));
+    // read mode
+    await p.click('#mukh button:text-is("Back")');
+    await p.click('#mukh .msecs .chip[data-sec="all"]');
+    await p.click('#mukh .mview button[data-v="read"]');
+    ok('mukhpath: read mode lists every item by section', (await p.$$('#mukh .mrow')).length === 14 && (await p.$$eval('#mukh .msec', (els) => els.map((e) => e.textContent))).join('|') === 'Q&A|Vachanamrut|Satsang Diksha');
+    await p.click('#mukh .mrow[data-item="vach1"] .mrowh');
+    ok('mukhpath: tap to open, with the reference', /Gadhada III - 10/.test(await p.$eval('#mukh .mrow[data-item="vach1"]', (e) => e.textContent)) && /વેદ, પુરાણ/.test(await p.$eval('#mukh .mrow[data-item="vach1"] .mans', (e) => e.textContent)));
+    ok('mukhpath: progress dots', (await p.$$('#mukh .mrow[data-item="qa1"] .mdots i.on')).length === 1);
+    await p.screenshot({ path: path.join(SHOTS, '33-mukhpath-read.png') });
+    ok('mukhpath: remembers language per device', (await p.evaluate(() => localStorage.getItem('dailyos.mukhpath.lang'))) === 'gu');
+    const txt = await p.$eval('#mukh', (e) => e.textContent);
+    ok('mukhpath: no stray text, no streaks', !/null|undefined|NaN|streak/i.test(txt));
+    ok('mukhpath: no console errors', errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+  {
+    const { c, p, errs } = await open(390, 844, { mobile: true });
+    await p.click('#bar .tab[data-mode="mukh"]');
+    await p.click('#mukh button:text-is("Import booklet")');
+    await p.setInputFiles('.pop input[type=file]', MFILE);
+    await p.waitForFunction(() => !!document.querySelector('#mukh .mkhead'));
+    await p.click('#mukh .mgo');
+    await p.click('#mukh button:text-is("Show answer")');
+    await p.screenshot({ path: path.join(SHOTS, '34-mukhpath-phone.png') });
+    const over = await p.evaluate(() => document.querySelector('#mukh').scrollWidth > document.querySelector('#mukh').clientWidth);
+    ok('mukhpath phone: fits, no sideways scroll', !over && errs.length === 0, errs.join(' | '));
+    await c.close();
+  }
+
   // ======================= Sync through a private GitHub repo =======================
   {
     const api = `${BASE}gh`;
@@ -841,6 +915,17 @@ const seed = (data, extra = '') => `(() => { if (!sessionStorage.getItem('seeded
     await P.waitForTimeout(1500);
     ok('goals sync: the other device gets it', (await P.$eval('.gcard[data-goal="ex-job"] .gnext p', (e) => e.textContent)) === 'List 15 names with tickers');
     ok('goals sync: examples aren’t duplicated', JSON.parse(await P.evaluate(() => localStorage.getItem('dailyos.goals'))).goals.length === 2);
+    // mukhpath: import on the iPad, the phone gets the booklet through sync
+    await Q.click('#bar .tab[data-mode="mukh"]');
+    await Q.click('#mukh button:text-is("Import booklet")');
+    await Q.setInputFiles('.pop input[type=file]', MFILE);
+    await Q.waitForTimeout(2600);
+    const mj = GH.read('mukhpath.json');
+    ok('mukhpath sync: booklet saved to the private repo', !!mj && mj.book && mj.book.items.length === 14);
+    await P.click('#bar .tab[data-mode="mukh"]');
+    await P.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await P.waitForTimeout(1500);
+    ok('mukhpath sync: the other device gets it', /0 of 14 learned/.test(await P.$eval('#mukh', (e) => e.textContent)));
     await P.click('#bar .tab[data-mode="plan"]'); await Q.click('#bar .tab[data-mode="plan"]');
     // third device with its own data: choose to combine
     const mini = await open(744, 1133, { data: { ...FIXTURE, blocks: [B('own', 'plan', 'self', 'Own block', 900, 930)], lot: [] }, extra });

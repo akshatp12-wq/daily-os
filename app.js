@@ -1209,6 +1209,7 @@ function syncSection() {
     return [h('h3', {}, 'Sync'), h('p', { class: 'muted' + (bad ? ' err' : '') }, syncLine()),
       h('div', { class: 'row' }, h('button', { onclick: syncAll }, 'Sync now'), h('button', { onclick: () => copyText(S.widgetKey(syncCfg), 'Widget key copied. Paste it into Scriptable when asked — treat it like a password.') }, 'Copy widget key')),
       store.get(SEALED) ? h('button', { onclick: () => copyText(store.get(SEALED), 'Sync key copied') }, 'Copy sync key') : null,
+      h('button', { id: 'changePw', onclick: openChangePassword }, 'Change sync password…'),
       bad ? h('button', { class: 'primary', onclick: openSyncSetup }, 'Set up again…') : null,
       h('button', { class: 'danger', onclick: syncOff }, 'Turn off sync on this device'), h('hr')];
   }
@@ -1267,10 +1268,38 @@ function openSyncSetup() {
     h('div', { class: 'row' }, h('button', { onclick: closeOverlay }, 'Cancel'), go));
   showOverlay(el, 'setup', null, true);
 }
-function showSealed(sealed) {
+// On a device that's already unlocked: set a new sync password without the old one (the old one is never stored,
+// so it can't be shown), and see the stored repository and access token.
+function openChangePassword() {
+  if (!syncCfg) return;
+  const pw1 = h('input', { type: 'password', placeholder: `${S.MIN_PASSWORD}+ characters`, autocomplete: 'new-password', 'aria-label': 'New sync password' });
+  const pw2 = h('input', { type: 'password', placeholder: 'Repeat password', autocomplete: 'new-password', 'aria-label': 'Repeat new password' });
+  const err = h('p', { class: 'err' });
+  const tok = h('code', { class: 'tokshow', hidden: true }, syncCfg.token);
+  const reveal = h('button', { onclick: () => { tok.hidden = !tok.hidden; reveal.textContent = tok.hidden ? 'Show access token' : 'Hide access token'; } }, 'Show access token');
+  const go = h('button', { class: 'primary', onclick: async () => {
+    err.textContent = '';
+    if (pw1.value.length < S.MIN_PASSWORD) { err.textContent = `Use at least ${S.MIN_PASSWORD} characters`; return; }
+    if (pw1.value !== pw2.value) { err.textContent = 'The passwords don’t match'; return; }
+    go.disabled = true; go.textContent = 'Saving…';
+    const sealed = await S.sealKey(syncCfg, pw1.value);
+    store.set(SEALED, sealed); sealedKey = sealed;
+    closeOverlay();
+    showSealed(sealed, true);
+  } }, 'Save new password');
+  showOverlay(h('div', { class: 'pop sheet center', role: 'dialog', 'aria-label': 'Change sync password' },
+    h('h3', {}, 'Change sync password'),
+    h('p', { class: 'muted' }, 'Your current password isn’t stored anywhere, so it can’t be shown. This device is already unlocked, so you can set a new one here. Then send the new sync key so your other devices use it.'),
+    field('New password', pw1), pw2, err,
+    h('div', { class: 'row' }, h('button', { onclick: closeOverlay }, 'Cancel'), go),
+    h('hr'),
+    h('p', { class: 'muted' }, `Repository: ${syncCfg.repo}`), reveal, tok), 'setup', null, true);
+  setTimeout(() => pw1.focus(), 50);
+}
+function showSealed(sealed, changed = false) {
   const ta = h('textarea', { class: 'key', readonly: true, 'aria-label': 'Sync key' }, sealed);
   showOverlay(h('div', { class: 'pop sheet center', role: 'dialog', 'aria-label': 'Sync is on' },
-    h('h3', {}, 'Sync is on'),
+    h('h3', {}, changed ? 'New password set' : 'Sync is on'),
     h('p', { class: 'muted' }, 'So your other devices only need the password, publish this key as sync.key in the app’s repository. It’s encrypted: it opens only with your password.'),
     ta,
     h('div', { class: 'row' }, h('button', { onclick: () => copyText(sealed, 'Sync key copied') }, 'Copy key'), h('button', { class: 'primary', onclick: closeOverlay }, 'Done'))), 'sealed', null, true);

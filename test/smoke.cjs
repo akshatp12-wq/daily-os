@@ -751,6 +751,16 @@ const seed = (data, extra = '') => `(() => { if (!sessionStorage.getItem('seeded
     await P.click('#menuBtn');
     ok('sync: menu has no stray text', !/null|undefined/.test(await P.$eval('.syncbox', (e) => e.textContent)));
     ok('sync: menu shows status and widget key', /^Synced just now · me\/daily-os-data$/.test(await P.$eval('.syncbox p', (e) => e.textContent)) && (await P.$$('.pop >> text=Copy widget key')).length === 1);
+    // change the password on an unlocked device, without the old one
+    await P.click('#changePw');
+    await P.click('.pop button:text-is("Show access token")');
+    ok('sync: unlocked device can show its access token', (await P.$eval('.pop .tokshow', (e) => !e.hidden && e.textContent)) === 'tok_good');
+    await P.fill('.pop input[aria-label="New sync password"]', 'brand new pass 99');
+    await P.fill('.pop input[aria-label="Repeat new password"]', 'brand new pass 99');
+    await P.click('.pop button:text-is("Save new password")');
+    await P.waitForSelector('.pop h3:text-is("New password set")', { timeout: 5000 });
+    const reopened = await P.evaluate(async () => { const S = await import('./sync.js'); const k = localStorage.getItem('dailyos.sync.sealed'); try { return (await S.openKey(k, 'brand new pass 99')).repo; } catch (e) { return 'fail:' + e.message; } });
+    ok('sync: new password opens the new sync key', reopened === 'me/daily-os-data', reopened);
     await esc(P);
     SYNC_KEY = sealed;
 

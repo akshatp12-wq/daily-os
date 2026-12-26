@@ -3,6 +3,7 @@ import { weekBars, spark } from './charts.js';
 import * as S from './sync.js';
 import { createJournal, mergeJournal3, validJournal } from './journal.js';
 import { createGoals, mergeGoals3, validGoals } from './goals.js';
+import { createFitness, mergeFitness3, validFitness } from './fitness.js';
 
 const SLOT_PX = 28, KEY = 'dailyos', HOLD = 250;
 const $ = (s) => document.querySelector(s);
@@ -29,7 +30,7 @@ function h(tag, props = {}, ...kids) {
 
 // ---- State ----
 const fresh = () => ({ v: 2, cats: L.DEFAULT_CATS.map((c) => ({ ...c })), blocks: [], timer: null, lastCat: 'work', lot: [], gapSkip: [] });
-let state = load(), saveWarned = false, journal = null, goals = null;
+let state = load(), saveWarned = false, journal = null, goals = null, fitness = null;
 function load() {
   let raw;
   try { raw = localStorage.getItem(KEY); } catch { return fresh(); }
@@ -116,6 +117,7 @@ function render() {
   if (mode === 'plan') { renderStrip(); renderGrid(); if (lotOpen && !lotDrag) renderLot(); }
   else if (mode === 'dash') renderDash();
   else if (mode === 'goals') { if (goals) goals.render(); }
+  else if (mode === 'fitness') { if (fitness) fitness.render(); }
   else if (journal) journal.render();
   tick();
 }
@@ -1127,8 +1129,8 @@ const store = {
   set: (k, v, keep = true) => { try { (keep ? localStorage : sessionStorage).setItem(k, v); } catch {} },
   del: (k) => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch {} },
 };
-let syncCfg = null, syncer = null, jsync = null, gsync = null, sealedKey = null, sync = { s: 'off', msg: '' };
-const JBASE = KEY + '.journal.base', GBASE = KEY + '.goals.base';
+let syncCfg = null, syncer = null, jsync = null, gsync = null, fsync = null, sealedKey = null, sync = { s: 'off', msg: '' };
+const JBASE = KEY + '.journal.base', GBASE = KEY + '.goals.base', FBASE = KEY + '.fitness.base';
 try { syncCfg = JSON.parse(store.get(SYNC)); } catch {}
 const ua = navigator.userAgent, device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : 'browser';
 const apiBase = () => store.get(KEY + '.syncApi') || S.GH; // test hook
@@ -1150,7 +1152,7 @@ function startSync(cfg, keep = true) {
     getState: () => state,
     applyState: (next) => { state = { ...fresh(), ...next }; persist(); render(); },
     // Don't swap data under an open editor or a drag; sheets that don't edit data are safe.
-    isBusy: () => dragging() || journal.busy() || goals.busy() || !!(overlay && !['menu', 'month', 'sealed', 'copy', 'setup', 'unlock', 'jitem', 'jio', 'gsheet', 'gstrip'].includes(overlay.kind)),
+    isBusy: () => dragging() || journal.busy() || goals.busy() || !!(overlay && !['menu', 'month', 'sealed', 'copy', 'setup', 'unlock', 'jitem', 'jio', 'gsheet', 'gstrip', 'fsheet'].includes(overlay.kind)),
     onStatus: setSync,
     loadBase: () => { try { const b = JSON.parse(localStorage.getItem(BASE)); return b && b.repo === cfg.repo ? b : null; } catch { return null; } },
     saveBase: (b) => { try { localStorage.setItem(BASE, JSON.stringify({ ...b, repo: cfg.repo })); } catch {} },
@@ -1178,21 +1180,36 @@ function startSync(cfg, keep = true) {
     saveBase: (b) => { try { localStorage.setItem(GBASE, JSON.stringify({ ...b, repo: cfg.repo })); } catch {} },
     merge: mergeGoals3, valid: validGoals, label: 'Goals',
   }, device);
+  // And fitness, as fitness.json.
+  if (fsync) fsync.stop();
+  fsync = S.fileSync(cfg, 'fitness.json', {
+    getState: () => fitness.data,
+    applyState: (next) => { fitness.replace(next); if (mode === 'fitness') fitness.render(); },
+    isBusy: () => dragging() || !!(overlay && overlay.kind === 'fsheet'),
+    onStatus: (s, msg) => { if (s !== 'ok') setSync(s, msg); },
+    loadBase: () => { try { const b = JSON.parse(localStorage.getItem(FBASE)); return b && b.repo === cfg.repo ? b : null; } catch { return null; } },
+    saveBase: (b) => { try { localStorage.setItem(FBASE, JSON.stringify({ ...b, repo: cfg.repo })); } catch {} },
+    merge: mergeFitness3, valid: validFitness, label: 'Fitness',
+  }, device);
   setSync('syncing');
   syncer.run();
   jsync.run();
   gsync.run();
+  fsync.run();
   if (mode === 'journal') journal.render();
   if (mode === 'goals') goals.render();
+  if (mode === 'fitness') fitness.render();
 }
 function syncOff() {
   if (syncer) syncer.stop();
   if (jsync) jsync.stop();
   if (gsync) gsync.stop();
-  syncer = null; jsync = null; gsync = null; syncCfg = null;
-  store.del(SYNC); store.del(BASE); store.del(JBASE); store.del(GBASE);
+  if (fsync) fsync.stop();
+  syncer = null; jsync = null; gsync = null; fsync = null; syncCfg = null;
+  store.del(SYNC); store.del(BASE); store.del(JBASE); store.del(GBASE); store.del(FBASE);
   if (mode === 'journal') journal.render();
   if (mode === 'goals') goals.render();
+  if (mode === 'fitness') fitness.render();
   setSync('off');
   toast('Sync is off on this device. Your data stays here.');
 }
@@ -1352,7 +1369,7 @@ async function initSync() {
   renderSyncDot();
   if (!syncCfg && sealedKey && !store.get(SKIP) && !overlay) openUnlock();
 }
-const syncAll = () => { if (syncer) syncer.run(); if (jsync) jsync.run(); if (gsync) gsync.run(); };
+const syncAll = () => { if (syncer) syncer.run(); if (jsync) jsync.run(); if (gsync) gsync.run(); if (fsync) fsync.run(); };
 setInterval(() => { if (!document.hidden) syncAll(); }, 20000);
 addEventListener('online', syncAll);
 // The widget's "Parking lot" button opens …/#lot
@@ -1383,6 +1400,11 @@ goals = createGoals({ h, toast, showOverlay, closeOverlay, addToLot, fmtH, plann
   onClose: (fn) => { if (overlay) overlay.onClose = fn; },
   openLot: () => { setMode('plan'); setLot(true); },
   onChange: () => { if (gsync) gsync.touch(); renderTimers(); if (mode === 'plan') renderStrip(); } });
+// ---- Fitness tab (syncs as fitness.json when sync is on) ----
+fitness = createFitness({ h, toast, showOverlay, closeOverlay, addToLot, fmtH, goals: () => goals, viewDay: () => view, syncOn: () => !!syncCfg,
+  onClose: (fn) => { if (overlay) overlay.onClose = fn; },
+  openLot: () => { setMode('plan'); setLot(true); },
+  onChange: () => { if (fsync) fsync.touch(); } });
 
 // ---- Wiring ----
 const goto = (key) => { view = key; monthCur = monthOf(key); closeOverlay(); render(); if (mode === 'plan') scrollToDefault(); };

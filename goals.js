@@ -398,6 +398,7 @@ export function createGoals(ctx) {
     open: (id) => { const g = byId(id); if (g) openGoal(g); },
     shelf: () => shelf(G),
     active: () => active(G),
+    doneOn: (id, day) => (cr().get(day) || {})[id] || 0,
     goalOf: (b) => goalOf(b, G.goals),
     colorOf: (g) => colorOf(g),
     nameOf: (id) => (byId(id) || {}).name || '',

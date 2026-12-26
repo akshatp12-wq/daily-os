@@ -473,7 +473,7 @@ const seed = (data, extra = '') => `(() => { if (!sessionStorage.getItem('seeded
     const { c, p, errs } = await open(1180, 820);
     const jt = () => p.evaluate(() => JSON.parse(localStorage.getItem('dailyos.journal')));
     await p.click('#bar .tab[data-mode="journal"]');
-    ok('journal: third tab opens beside Planner and Dashboard', (await p.$$eval('#bar .tab', (els) => els.map((e) => e.textContent))).join('|') === 'Planner|Dashboard|Journal|Goals');
+    ok('journal: third tab opens beside Planner and Dashboard', (await p.$$eval('#bar .tab', (els) => els.map((e) => e.textContent))).join('|') === 'Planner|Dashboard|Journal|Goals|Fitness');
     ok('journal: replaces the right side, rail stays', (await box(p, '#journal')).vis && !(await box(p, '#planner')).vis && !(await box(p, '#dash')).vis && (await box(p, '#rail')).vis);
     ok('journal: planner-only buttons hidden', !(await box(p, '#lotBtn')).vis && !(await box(p, '#gapChip')).vis && (await box(p, '#bar')).h === 44);
     ok('journal: capture bar sits at the top', (await box(p, '#jIn')).y < 80 && (await box(p, '.jsave')).h >= 44);

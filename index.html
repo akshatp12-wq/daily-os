@@ -101,7 +101,7 @@ button.off{opacity:.45}
 #gapChip{border-color:color-mix(in srgb,var(--warn) 55%,var(--line));background:color-mix(in srgb,var(--warn) 12%,var(--panel));font-weight:600;font-size:14px}
 #lotBtn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:600}
 #lotCount{font-weight:600;color:var(--muted)}
-#main:not([data-mode="plan"]) #planner,#main:not([data-mode="dash"]) #dash,#main:not([data-mode="journal"]) #journal,#main:not([data-mode="goals"]) #goals,#main:not([data-mode="plan"]) #lotBtn,#main[data-mode="journal"] #gapChip,#main[data-mode="goals"] #gapChip{display:none!important}
+#main:not([data-mode="plan"]) #planner,#main:not([data-mode="dash"]) #dash,#main:not([data-mode="journal"]) #journal,#main:not([data-mode="goals"]) #goals,#main:not([data-mode="fitness"]) #fitness,#main:not([data-mode="plan"]) #lotBtn,#main[data-mode="journal"] #gapChip,#main[data-mode="goals"] #gapChip,#main[data-mode="fitness"] #gapChip{display:none!important}
 #bar{overflow-x:auto;scrollbar-width:none}#bar::-webkit-scrollbar{display:none}#bar>*{flex-shrink:0}#bar .grow{flex:1 1 0;min-width:0}
 #planner{position:relative;display:grid;grid-template-rows:auto auto minmax(0,1fr);min-height:0;min-width:0}
 #goalStrip{grid-row:1}#planner>.heads{grid-row:2}#scroller{grid-row:3}
@@ -277,6 +277,53 @@ body.dragging #scroller{touch-action:none}
 @media (max-width:699px){.jbody,.jfoot{padding-left:16px;padding-right:16px}.jtop{padding:10px 12px 6px}}
 
 .tokshow{display:block;word-break:break-all;font-size:13px;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:10px;user-select:all;-webkit-user-select:all}
+/* ---- Fitness (shares the Goals pieces) ---- */
+#fitness{overflow-y:auto;padding:16px;-webkit-overflow-scrolling:touch;background:var(--bg);min-height:0}
+#fitness>*{max-width:980px;margin-left:auto;margin-right:auto}
+.fcols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
+.fcols>div{display:flex;flex-direction:column;gap:12px;min-width:0}
+@media (max-width:999px){.fcols>div{display:contents}.fcols>div:first-child>.fcard{order:-1}.fpost{order:1}} /* phone: lift, protein, body, then posture */
+@media (min-width:1000px){.fcols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+.fcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.fcard header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.fcard h3{margin:0;font-size:17px}
+.fgrow{flex:1;min-width:0}
+.flist{list-style:none;margin:0;padding:0;font-size:15px}
+.flist li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line2)}
+.flist li:last-child{border-bottom:0}
+.flist b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fup{color:var(--good)!important;font-weight:600}
+.fdots{display:flex;align-items:center;gap:8px;font-size:14px}
+.fdots .fd{display:flex;gap:4px}
+.fdots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line)}
+.fdots i.on{background:var(--good);border-color:var(--good)}
+.fbig{display:flex;align-items:baseline;gap:6px;color:var(--muted)}
+.fbig b{font-size:32px;line-height:1;color:var(--fg);font-variant-numeric:tabular-nums}
+.fcard .gbar{flex:none;height:10px}
+.featen summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:14px;min-height:32px}
+.fweek{display:flex;gap:6px}
+.fweek span{flex:1;max-width:40px;height:32px;display:grid;place-items:center;border-radius:8px;background:var(--line2);color:var(--muted);font-size:13px;font-weight:600}
+.fweek .on{background:var(--good);color:var(--panel)}
+.fweek .now{box-shadow:0 0 0 2px var(--accent)}
+.fdone{border-color:var(--good);color:var(--good);font-weight:600}
+.fnote{margin:0;padding:8px 10px;border-radius:10px;font-size:14px;background:color-mix(in srgb,var(--good) 12%,transparent)}
+.fnote.stall,.fnote.fast{background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.flift{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:8px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line2)}
+.fln{display:flex;flex-direction:column}
+.fsets{grid-column:1/-1;display:flex;gap:8px}
+.fset{flex:1;min-height:48px;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted);background:var(--bg)}
+.fset.on{background:var(--good);border-color:var(--good);color:var(--panel)}
+.fgrid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fedit{min-height:32px;padding:0}
+.fswapb{align-self:flex-start;min-height:32px;padding:0;font-size:13px}
+.fswap{grid-column:1/-1}
+.fline{border-bottom:1px solid var(--line2);padding:4px 0}
+.fopen{flex:1;min-width:0;border:0;background:transparent;padding:4px 0;flex-direction:column;align-items:flex-start;gap:0;text-align:left}
+.fopen .gsub{font-weight:400}
+.fopen b{color:var(--accent)}
+.flib{border-style:dashed}
+.fsheet button:disabled{opacity:.3}
+@media (max-width:480px){.flift{grid-template-columns:minmax(0,1fr) 172px}.flift .step{gap:4px}.flift .step .val{font-size:14px}}
 /* ---- Goals ---- */
 #goals{overflow-y:auto;padding:16px;-webkit-overflow-scrolling:touch;background:var(--bg);min-height:0}
 #goals>*{max-width:980px;margin-left:auto;margin-right:auto}
@@ -444,6 +491,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
       <button class="tab" data-mode="dash" role="tab" aria-selected="false">Dashboard</button>
       <button class="tab" data-mode="journal" role="tab" aria-selected="false">Journal</button>
       <button class="tab" data-mode="goals" role="tab" aria-selected="false">Goals</button>
+      <button class="tab" data-mode="fitness" role="tab" aria-selected="false">Fitness</button>
       <span class="grow"></span>
       <button id="gapChip" hidden></button>
       <button id="lotBtn" aria-pressed="false">Parking lot <span id="lotCount"></span></button>
@@ -469,6 +517,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
     <section id="dash" aria-label="Dashboard"></section>
     <section id="journal" aria-label="Journal"></section>
     <section id="goals" aria-label="Goals"></section>
+    <section id="fitness" aria-label="Fitness"></section>
   </main>
 </div>
 <div id="scrim"></div>

@@ -1,4 +1,4 @@
-const CACHE = 'dailyos-v19';
+const CACHE = 'dailyos-v20';
 const ASSETS = ['./', './index.html', './app.js', './logic.js', './charts.js', './sync.js', './journal.js', './goals.js', './fitness.js', './mukhpath.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
